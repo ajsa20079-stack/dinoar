@@ -1,0 +1,582 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AR Динозавры</title>
+<style>
+  html,body { height:100%; margin:0; background:#1b1f17; color:#f1ecdd; font-family:Arial,sans-serif; overflow:hidden; }
+  * { box-sizing:border-box; }
+  #cam { position:fixed; top:0; left:0; width:100%; height:100%; object-fit:cover; z-index:0; display:none; }
+  canvas { position:fixed; top:0; left:0; z-index:1; }
+  #ui { position:fixed; top:0; left:0; right:0; bottom:0; z-index:2; pointer-events:none; display:flex; flex-direction:column; justify-content:space-between; }
+  .row { display:flex; padding:8px; overflow-x:auto; pointer-events:auto; }
+  .row button { flex:0 0 auto; margin-right:8px; font-size:15px; color:#f1ecdd; background:rgba(27,31,23,.85);
+    border:2px solid #4a5140; border-radius:22px; padding:11px 16px; }
+  .row button.on { background:#e0a526; color:#1b1f17; border-color:#e0a526; }
+  .mid { text-align:center; padding:0 20px; font-size:15px; text-shadow:0 1px 6px #000; }
+  #start { position:fixed; top:0; left:0; right:0; bottom:0; z-index:5; background:#1b1f17; display:flex; flex-direction:column;
+    align-items:center; justify-content:center; padding:24px; text-align:center; }
+  #start h1 { margin:0 0 12px; font-size:28px; }
+  #startText { margin:0 0 18px; max-width:340px; color:#a9a58f; line-height:1.45; }
+  .big { font-size:18px; font-weight:bold; background:#e0a526; color:#1b1f17; border:0; border-radius:40px; padding:16px 28px; min-width:260px; margin-bottom:12px; }
+  .big.alt { background:transparent; color:#f1ecdd; border:2px solid #4a5140; font-weight:normal; }
+  #card { position:fixed; left:14px; right:14px; top:90px; z-index:4; background:rgba(27,31,23,.95); border:2px solid #e0a526;
+    border-radius:16px; padding:16px 18px; pointer-events:auto; max-height:60%; overflow:auto; }
+  #card h2 { margin:0 0 2px; font-size:22px; } #card .lat { color:#a9a58f; font-style:italic; margin-bottom:10px; }
+  #card dl { margin:0; } #card dt { color:#e0a526; font-size:13px; margin-top:8px; } #card dd { margin:2px 0 0; font-size:16px; }
+  #card small { display:block; margin-top:12px; color:#a9a58f; }
+  #card button, #shot button, #shot a { margin-top:12px; font-size:16px; color:#1b1f17; background:#e0a526; border:0; border-radius:24px; padding:11px 22px; text-decoration:none; display:inline-block; }
+  #shot { position:fixed; top:0; left:0; right:0; bottom:0; z-index:6; background:rgba(0,0,0,.92); display:flex; flex-direction:column; align-items:center; justify-content:center; padding:14px; text-align:center; }
+  #shot img { max-width:100%; max-height:72%; border-radius:8px; }
+  #shot p { margin:8px 0 0; color:#a9a58f; font-size:14px; }
+  .row button { padding:8px 13px !important; font-size:14px !important; }
+  #card input { font-size:18px; width:90px; padding:6px 8px; border-radius:8px; border:2px solid #4a5140; background:#1b1f17; color:#f1ecdd; }
+  #card p { margin:8px 0; line-height:1.35; }
+  #card button.opt { display:block; width:100%; text-align:left; margin-top:8px; background:#2f3527; color:#f1ecdd; border:2px solid #4a5140; border-radius:12px; padding:11px 14px; font-size:16px; }
+  #showAll { display:none; position:absolute; right:12px; bottom:12px; pointer-events:auto; opacity:.7; font-size:14px; color:#f1ecdd; background:rgba(27,31,23,.8); border:2px solid #4a5140; border-radius:20px; padding:9px 14px; }
+  .clean .row, .clean .mid, .clean #card { display:none !important; }
+  .clean #showAll { display:block; }
+  #iosBox { position:fixed; top:0; left:0; right:0; bottom:0; z-index:7; background:#1b1f17; display:flex; flex-direction:column; align-items:center; padding:12px; }
+  #iosBox model-viewer { width:100%; height:62%; }
+  model-viewer .big { position:absolute; bottom:14px; left:50%; transform:translateX(-50%); }
+  .hide { display:none !important; }
+</style>
+</head>
+<body>
+<video id="cam" playsinline muted autoplay></video>
+<div id="ui" class="hide">
+  <div class="row" id="dinos"></div>
+  <div class="mid" id="hint"></div>
+  <div id="card" class="hide"></div>
+  <div>
+    <div class="row" id="acts"></div>
+    <div class="row">
+      <button id="roarBtn">Рёв</button><button id="snap">Снимок</button><button id="info">Инфо</button>
+      <button id="snd" class="on">Звук</button><button id="pause">Пауза</button><button id="speed">Скорость 1×</button>
+    </div>
+    <div class="row">
+      <button id="compare">Сравнить</button><button id="weight">Мой вес</button><button id="quiz">Викторина</button>
+      <button id="replace" class="hide">Поставить заново</button><button id="smaller">Меньше</button><button id="bigger">Больше</button>
+      <button id="walkmove" class="on">Ходит по комнате</button><button id="hideAll">Скрыть всё</button><button id="exit">Выход</button>
+    </div>
+  </div>
+  <button id="showAll">Показать</button>
+</div>
+<div id="iosBox" class="hide"></div>
+<div id="shot" class="hide">
+  <img id="shotImg" alt="Снимок">
+  <p>Если «Сохранить» не сработало, зажмите картинку пальцем и выберите «Сохранить».</p>
+  <div><a id="shotSave" download="dinosaur.jpg" href="#">Сохранить</a> <button id="shotClose">Закрыть</button></div>
+</div>
+<div id="start">
+  <h1>AR Динозавры</h1>
+  <p id="startText">Нажмите кнопку. Браузер попросит доступ к камере, разрешите его.</p>
+  <button class="big hide" id="btnAR">Открыть в AR</button>
+  <button class="big" id="btnCam">Режим камеры</button>
+  <button class="big alt" id="btnView">Просмотр без камеры</button>
+  <button class="big alt hide" id="btnIOS">Поставить в комнате (Apple AR)</button>
+</div>
+
+<script src="lib/three.min.js"></script>
+<script src="lib/GLTFLoader.js"></script>
+<script>
+(function () {
+  function $(id) { return document.getElementById(id); }
+  window.onerror = function (m) { $('startText').textContent = 'Ошибка: ' + m; $('hint').textContent = 'Ошибка: ' + m; };
+
+  var DINOS = [
+    { name: 'Т-рекс', file: 'trex.glb', era: 'mel', kg: 8000, L: 12.5, pitch: 1, lat: 'Tyrannosaurus rex', period: 'Поздний мел, около 68–66 млн лет назад', len: 'до 12–13 м', mass: 'около 8 тонн', diet: 'Хищник', fact: 'Один из самых мощных укусов среди известных наземных животных.' },
+    { name: 'Трицератопс', file: 'triceratops.glb', era: 'mel', kg: 8000, L: 8.5, pitch: 1.1, lat: 'Triceratops', period: 'Поздний мел, около 68–66 млн лет назад', len: 'около 8–9 м', mass: '6–10 тонн', diet: 'Травоядный', fact: 'Название означает «трёхрогое лицо»; череп с воротником был одним из самых больших среди наземных животных.' },
+    { name: 'Стегозавр', file: 'stegosaurus.glb', era: 'jura', kg: 4000, L: 9, pitch: 1.2, lat: 'Stegosaurus', period: 'Поздняя юра, около 155–150 млн лет назад', len: 'около 9 м', mass: '3–5 тонн', diet: 'Травоядный', fact: 'На спине были костяные пластины, а на хвосте шипы для защиты.' },
+    { name: 'Велоцираптор', file: 'velociraptor.glb', era: 'mel', kg: 18, L: 2, pitch: 1.8, lat: 'Velociraptor', period: 'Поздний мел, около 75–71 млн лет назад', len: 'около 2 м', mass: '15–20 кг', diet: 'Хищник', fact: 'Был размером с крупную собаку и, как считают учёные, покрыт перьями. В фильмах его показывают намного больше.' },
+    { name: 'Апатозавр', file: 'apatosaurus.glb', era: 'jura', kg: 20000, L: 22, pitch: 0.7, lat: 'Apatosaurus', period: 'Поздняя юра, около 152–151 млн лет назад', len: 'около 21–23 м', mass: 'около 20 тонн', diet: 'Травоядный', fact: 'Длинная шея помогала доставать листву с высоких деревьев.' },
+    { name: 'Паразауролоф', file: 'parasaurolophus.glb', era: 'mel', kg: 3000, L: 9.5, pitch: 1.4, lat: 'Parasaurolophus', period: 'Поздний мел, около 76–74 млн лет назад', len: 'около 9–10 м', mass: 'около 3 тонн', diet: 'Травоядный', fact: 'Полый гребень на голове, возможно, использовался для громких звуков, которыми динозавры общались.' }
+  ];
+  var ACTS = { walk: 'Идёт', run: 'Бежит', idle: 'Стоит', attack: 'Атака', jump: 'Прыжок', death: 'Падает' };
+  var ONCE = { attack: 1, jump: 1, death: 1 };
+  var SPEED = { walk: 0.18, run: 0.55 };
+  var FWD = 1, BASE = 0.8, FLOOR = -1.4;   // FLOOR: пол на 1.4 м ниже телефона
+
+  var scene = new THREE.Scene();
+  var camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.05, 50);
+  var renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setSize(innerWidth, innerHeight);
+  renderer.xr.enabled = true;
+  document.body.appendChild(renderer.domElement);
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x887766, 1.6));
+  var sun = new THREE.DirectionalLight(0xffffff, 1.8); sun.position.set(2, 4, 3); scene.add(sun);
+
+  var holder = new THREE.Group(); holder.visible = false; scene.add(holder);
+  var home = new THREE.Vector3();
+  var shadow = new THREE.Mesh(new THREE.CircleGeometry(0.35, 24).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.35, depthWrite: false }));
+  shadow.position.y = 0.005; holder.add(shadow);
+  var reticle = new THREE.Mesh(new THREE.RingGeometry(0.12, 0.15, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xe0a526 }));
+  reticle.matrixAutoUpdate = false; reticle.visible = false; scene.add(reticle);
+
+  var speed = 1, paused = false, cmpOn = false, cmpGroup = new THREE.Group(), placed = false, cur = null, userScale = 1, roam = true, hitSource = null, session = null, stream = null, mode = '';
+  var cache = {}, loader = new THREE.GLTFLoader();
+  holder.add(cmpGroup);
+
+  function normalise(gltf) {
+    if (gltf.userData.done) return;
+    var m = gltf.scene, box = new THREE.Box3().setFromObject(m), size = box.getSize(new THREE.Vector3());
+    var sc = BASE / Math.max(size.x, size.y, size.z);
+    gltf.userData.s = sc; gltf.userData.y0 = -box.min.y; gltf.userData.done = true;
+    m.scale.setScalar(sc); m.position.y = gltf.userData.y0 * sc;
+    var mixer = new THREE.AnimationMixer(m), actions = {};
+    gltf.animations.forEach(function (c) { actions[c.name.split(/[_|]/).pop().toLowerCase()] = mixer.clipAction(c); });
+    var c = { model: m, mixer: mixer, actions: actions, key: null, active: null };
+    mixer.addEventListener('finished', function () { if (c.key !== 'death') { playOn(c, 'idle'); if (cur === c) markActs('idle'); } });
+    gltf.userData.c = c;
+  }
+  function loadDino(d, onDone, label) {
+    if (cache[d.file]) return onDone(cache[d.file]);
+    loader.load(d.file, function (g) { cache[d.file] = g; normalise(g); onDone(g); },
+      function (e) { $('hint').textContent = 'Загружаю: ' + (label || d.name) + (e.total ? ' ' + Math.round(e.loaded / e.total * 100) + '%' : '…'); },
+      function () { $('hint').textContent = 'Не удалось загрузить ' + d.file; });
+  }
+  function setDino(d) {
+    curDino = d; dinoPitch = d.pitch; exitCompare();
+    var bs = $('dinos').children;
+    for (var i = 0; i < bs.length; i++) { if (!bs[i].getAttribute('data-f')) continue; bs[i].className = bs[i].getAttribute('data-f') === d.file ? 'on' : ''; }
+    $('hint').textContent = 'Загружаю: ' + d.name + '…';
+    loadDino(d, show);
+  }
+  function show(gltf) {
+    if (cmpOn) return;
+    if (cur) holder.remove(cur.model);
+    cur = gltf.userData.c; holder.add(cur.model);
+    buildActs(); playOn(cur, 'idle'); markActs('idle');
+    $('hint').textContent = (mode === 'ar' && !holder.visible) ? 'Медленно поводите телефоном над полом, динозавр встанет на жёлтое кольцо. Тап по полу переставит его' : '';
+  }
+  function playOn(c, key) {
+    var a = c.actions[key]; if (!a) return;
+    var prev = c.active;
+    a.reset(); a.setLoop(ONCE[key] ? THREE.LoopOnce : THREE.LoopRepeat, Infinity); a.clampWhenFinished = true;
+    a.fadeIn(0.25).play(); if (prev && prev !== a) prev.fadeOut(0.25);
+    c.active = a; c.key = key;
+  }
+  function markActs(key) {
+    var bs = $('acts').children;
+    for (var i = 0; i < bs.length; i++) bs[i].className = bs[i].getAttribute('data-k') === key ? 'on' : '';
+  }
+  function play(key) {
+    if (!cur || !cur.actions[key]) return;
+    playOn(cur, key); markActs(key);
+    if (key === 'attack') roar();
+  }
+
+  function mk(parent, text, attr, val, fn) {
+    var b = document.createElement('button'); b.textContent = text; b.setAttribute(attr, val);
+    b.onclick = fn; parent.appendChild(b);
+  }
+  function buildActs() {
+    $('acts').innerHTML = '';
+    Object.keys(ACTS).forEach(function (k) { if (cur.actions[k]) mk($('acts'), ACTS[k], 'data-k', k, function () { play(k); }); });
+  }
+  var eraSel = 'all';
+  [['all', 'Все'], ['jura', 'Юра'], ['mel', 'Мел']].forEach(function (e) {
+    mk($('dinos'), e[1], 'data-era', e[0], function () { eraSel = e[0]; applyEra(); });
+  });
+  DINOS.forEach(function (d) { mk($('dinos'), d.name, 'data-f', d.file, function () { setDino(d); }); });
+  function applyEra() {
+    var bs = $('dinos').children, first = null;
+    for (var i = 0; i < bs.length; i++) {
+      var b = bs[i], e = b.getAttribute('data-era');
+      if (e) { b.className = e === eraSel ? 'on' : ''; continue; }
+      var f = b.getAttribute('data-f'), d = DINOS.filter(function (x) { return x.file === f; })[0];
+      var vis = eraSel === 'all' || d.era === eraSel; b.style.display = vis ? '' : 'none';
+      if (vis && !first) first = d;
+    }
+    if (eraSel !== 'all' && curDino.era !== eraSel && first) setDino(first);
+  }
+  applyEra();
+
+  function rescale(f) { userScale = Math.min(4, Math.max(0.25, userScale * f)); holder.scale.setScalar(userScale); }
+  $('smaller').onclick = function () { rescale(0.8); };
+  $('bigger').onclick = function () { rescale(1.25); };
+  $('walkmove').onclick = function () { roam = !roam; this.className = roam ? 'on' : ''; };
+
+  // Датчики поворота: динозавр остаётся на месте, когда вы поворачиваете телефон
+  var devQ = new THREE.Quaternion(), haveDev = false, gotFirst = false;
+  var zee = new THREE.Vector3(0, 0, 1), eu = new THREE.Euler(), q0 = new THREE.Quaternion(), q1 = new THREE.Quaternion(-Math.sqrt(0.5), 0, 0, Math.sqrt(0.5));
+  function placeAhead() {
+    var d = new THREE.Vector3(0, 0, -1).applyQuaternion(devQ); d.y = 0; d.normalize();
+    holder.position.set(d.x * 2, FLOOR, d.z * 2); home.copy(holder.position);
+    holder.rotation.y = Math.atan2(-d.x, -d.z);
+  }
+  function onOrient(e) {
+    if (e.alpha === null || e.alpha === undefined) return;
+    var r = Math.PI / 180, o = ((screen.orientation && screen.orientation.angle) || window.orientation || 0) * r;
+    eu.set(e.beta * r, e.alpha * r, -e.gamma * r, 'YXZ');
+    devQ.setFromEuler(eu); devQ.multiply(q1); devQ.multiply(q0.setFromAxisAngle(zee, -o));
+    haveDev = true;
+    if (!gotFirst) { gotFirst = true; placeAhead(); }
+  }
+  function startSensors() {
+    var D = window.DeviceOrientationEvent;
+    if (D && D.requestPermission) {
+      D.requestPermission().then(function (r) { if (r === 'granted') window.addEventListener('deviceorientation', onOrient, true); }).catch(function () {});
+    } else window.addEventListener('deviceorientation', onOrient, true);
+  }
+  function stopSensors() {
+    window.removeEventListener('deviceorientation', onOrient, true);
+    haveDev = false; gotFirst = false; camera.quaternion.set(0, 0, 0, 1);
+  }
+  var ray = new THREE.Raycaster();
+  function placeAt(x, y) {
+    camera.updateMatrixWorld();
+    ray.setFromCamera(new THREE.Vector2(x / innerWidth * 2 - 1, -(y / innerHeight) * 2 + 1), camera);
+    var o = ray.ray.origin, d = ray.ray.direction;
+    if (d.y > -0.03) { $('hint').textContent = 'Тапните ниже, по полу'; return; }
+    var t = (FLOOR - o.y) / d.y;
+    holder.position.set(o.x + d.x * t, FLOOR, o.z + d.z * t); home.copy(holder.position);
+    $('hint').textContent = '';
+  }
+
+  // ---------- Звук (синтез в браузере, файлы не нужны) ----------
+  var AC = null, soundOn = true, stepT = 0, dinoPitch = 1;
+  function audio() {
+    if (!AC) { var C = window.AudioContext || window.webkitAudioContext; if (C) AC = new C(); }
+    if (AC && AC.state === 'suspended') AC.resume();
+    return AC;
+  }
+  function noise(ac) {
+    var b = ac.createBuffer(1, ac.sampleRate, ac.sampleRate), d = b.getChannelData(0);
+    for (var i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    var n = ac.createBufferSource(); n.buffer = b; n.loop = true; return n;
+  }
+  function roar() {
+    var ac = audio(); if (!ac || !soundOn) return;
+    var t = ac.currentTime, dur = 1.7, p = dinoPitch;
+    var g = ac.createGain(); g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.9, t + 0.15); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    var f = ac.createBiquadFilter(); f.type = 'lowpass';
+    f.frequency.setValueAtTime(1000, t); f.frequency.exponentialRampToValueAtTime(250, t + dur);
+    var o = ac.createOscillator(); o.type = 'sawtooth';
+    o.frequency.setValueAtTime(95 * p, t); o.frequency.exponentialRampToValueAtTime(45 * p, t + dur);
+    var l = ac.createOscillator(), lg = ac.createGain(); l.frequency.value = 26; lg.gain.value = 16 * p; l.connect(lg); lg.connect(o.frequency);
+    var n = noise(ac), ng = ac.createGain(); ng.gain.value = 0.6; n.connect(ng); ng.connect(f);
+    o.connect(f); f.connect(g); g.connect(ac.destination);
+    o.start(t); l.start(t); n.start(t); o.stop(t + dur); l.stop(t + dur); n.stop(t + dur);
+  }
+  function stepSound() {
+    var ac = audio(); if (!ac || !soundOn) return;
+    var t = ac.currentTime, g = ac.createGain();
+    g.gain.setValueAtTime(0.7, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.25); g.connect(ac.destination);
+    var o = ac.createOscillator(); o.frequency.setValueAtTime(70 / Math.sqrt(dinoPitch), t); o.frequency.exponentialRampToValueAtTime(28, t + 0.22);
+    o.connect(g); o.start(t); o.stop(t + 0.25);
+  }
+  $('roarBtn').onclick = function () { roar(); };
+  $('snd').onclick = function () { soundOn = !soundOn; this.className = soundOn ? 'on' : ''; if (soundOn) audio(); };
+
+  // ---------- Карточка с фактами ----------
+  var curDino = DINOS[0];
+  function showCard() {
+    var d = curDino;
+    $('card').innerHTML = '<h2>' + d.name + '</h2><div class="lat">' + d.lat + '</div><dl>' +
+      '<dt>Когда жил</dt><dd>' + d.period + '</dd><dt>Длина</dt><dd>' + d.len + '</dd>' +
+      '<dt>Масса</dt><dd>' + d.mass + '</dd><dt>Питание</dt><dd>' + d.diet + '</dd></dl>' +
+      '<small>' + d.fact + '<br>Размеры приблизительные, это оценки учёных.</small>' +
+      '<button id="cardClose">Закрыть</button>';
+    $('card').className = '';
+    $('cardClose').onclick = function () { $('card').className = 'hide'; };
+  }
+  $('info').onclick = function () { if ($('card').className === 'hide') showCard(); else $('card').className = 'hide'; };
+
+  // ---------- Снимок ----------
+  $('snap').onclick = function () {
+    var v = $('cam'), W = innerWidth, H = innerHeight, k = Math.min(window.devicePixelRatio || 1, 2);
+    var c = document.createElement('canvas'); c.width = W * k; c.height = H * k;
+    var x = c.getContext('2d'), vw = v.videoWidth, vh = v.videoHeight;
+    if (vw) {
+      var sc = Math.max(c.width / vw, c.height / vh), dw = vw * sc, dh = vh * sc;
+      x.drawImage(v, (c.width - dw) / 2, (c.height - dh) / 2, dw, dh);
+    } else { x.fillStyle = '#000'; x.fillRect(0, 0, c.width, c.height); }
+    renderer.render(scene, camera);
+    x.drawImage(renderer.domElement, 0, 0, c.width, c.height);
+    c.toBlob(function (b) {
+      var url = URL.createObjectURL(b);
+      $('shotImg').src = url; $('shotSave').href = url; $('shot').className = '';
+    }, 'image/jpeg', 0.92);
+  };
+  $('shotClose').onclick = function () { $('shot').className = 'hide'; };
+
+  // Посадка на пол в режиме AR: динозавр встаёт на найденную поверхность лицом к вам
+  function placeOnReticle() {
+    holder.position.setFromMatrixPosition(reticle.matrix);
+    var c = new THREE.Vector3().setFromMatrixPosition(renderer.xr.getCamera(camera).matrixWorld);
+    holder.rotation.y = Math.atan2(c.x - holder.position.x, c.z - holder.position.z);
+    home.copy(holder.position); holder.visible = true; placed = true; $('hint').textContent = '';
+  }
+  $('replace').onclick = function () {
+    placed = false; holder.visible = false;
+    $('hint').textContent = 'Наведите на пол, динозавр встанет на жёлтое кольцо';
+  };
+
+  // ---------- Панели ----------
+  function openPanel(html) {
+    $('card').innerHTML = html + '<button id="cardClose">Закрыть</button>';
+    $('card').className = ''; $('cardClose').onclick = function () { $('card').className = 'hide'; };
+  }
+
+  // ---------- Сравнение размеров (масштаб 1:10) ----------
+  var K = 0.1;
+  function makeLabel(text) {
+    var c = document.createElement('canvas'); c.width = 256; c.height = 64; var x = c.getContext('2d');
+    x.fillStyle = 'rgba(27,31,23,.85)'; x.fillRect(0, 0, 256, 64);
+    x.fillStyle = '#f1ecdd'; x.font = 'bold 24px Arial'; x.textAlign = 'center'; x.fillText(text, 128, 40);
+    var sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c) }));
+    sp.scale.set(0.5, 0.125, 1); return sp;
+  }
+  function makeHuman() {
+    var g = new THREE.Group(), m = new THREE.MeshStandardMaterial({ color: 0x9aa7b5 });
+    var body = new THREE.Mesh(new THREE.CylinderGeometry(0.2 * K, 0.17 * K, 1.45 * K, 12), m); body.position.y = 0.725 * K;
+    var head = new THREE.Mesh(new THREE.SphereGeometry(0.125 * K, 12, 10), m); head.position.y = 1.58 * K;
+    g.add(body); g.add(head); return g;
+  }
+  function buildCompare() {
+    if (cur) holder.remove(cur.model);
+    cmpOn = true; shadow.visible = false; $('compare').className = 'on';
+    var step = 0.55, x0 = -step * DINOS.length / 2;
+    DINOS.forEach(function (d, i) {
+      var g = cache[d.file], mult = d.L * K / BASE, x = x0 + i * step;
+      g.userData.c.model.scale.setScalar(g.userData.s * mult);
+      g.userData.c.model.position.set(x, g.userData.y0 * g.userData.s * mult, 0);
+      cmpGroup.add(g.userData.c.model); playOn(g.userData.c, 'idle');
+      var lb = makeLabel(d.name + ' ' + d.L + ' м'); lb.position.set(x, 0.07, d.L * K / 2 + 0.2); cmpGroup.add(lb);
+    });
+    var h = makeHuman(); h.position.set(x0 + DINOS.length * step, 0, 0); cmpGroup.add(h);
+    var hl = makeLabel('Человек 1,7 м'); hl.position.set(h.position.x, 0.07, 0.25); cmpGroup.add(hl);
+    $('hint').textContent = 'Все динозавры в одном масштабе (1:10) рядом с человеком. Поворачивайте и приближайтесь.';
+  }
+  function exitCompare() {
+    if (!cmpOn) return;
+    cmpOn = false; shadow.visible = true; $('compare').className = '';
+    DINOS.forEach(function (d) {
+      var g = cache[d.file]; if (!g) return;
+      var m = g.userData.c.model; cmpGroup.remove(m);
+      m.scale.setScalar(g.userData.s); m.position.set(0, g.userData.y0 * g.userData.s, 0);
+    });
+    while (cmpGroup.children.length) cmpGroup.remove(cmpGroup.children[0]);
+  }
+  $('compare').onclick = function () {
+    if (cmpOn) { setDino(curDino); return; }
+    var n = 0;
+    DINOS.forEach(function (d) {
+      loadDino(d, function () {
+        n++; if (n === DINOS.length) buildCompare();
+        else $('hint').textContent = 'Загружаю динозавров: ' + n + ' из ' + DINOS.length;
+      }, 'всех');
+    });
+  };
+
+  // ---------- Мой вес ----------
+  $('weight').onclick = function () {
+    openPanel('<h2>Ты и динозавры</h2><p>Твой вес, кг: <input id="wIn" type="number" inputmode="decimal" min="10" max="300" value="60"></p><div id="wOut"></div>');
+    function calc() {
+      var w = parseFloat($('wIn').value), out = '';
+      if (!(w > 0)) { $('wOut').innerHTML = ''; return; }
+      DINOS.forEach(function (d) {
+        out += '<p><b>' + d.name + '</b> (' + d.mass + '): ' + (d.kg >= w ? 'как ' + Math.round(d.kg / w) + ' таких, как ты' : 'ты тяжелее его в ' + (w / d.kg).toFixed(1).replace('.', ',') + ' раза') + '</p>';
+      });
+      $('wOut').innerHTML = out;
+    }
+    $('wIn').oninput = calc; calc();
+  };
+
+  // ---------- Викторина ----------
+  var QUIZ = [
+    { q: 'Кто из этих динозавров был хищником?', o: ['Т-рекс', 'Трицератопс', 'Стегозавр', 'Апатозавр'], a: 0 },
+    { q: 'Какой из них жил раньше всех?', o: ['Т-рекс', 'Трицератопс', 'Стегозавр', 'Велоцираптор'], a: 2 },
+    { q: 'Кто был самым длинным?', o: ['Т-рекс', 'Стегозавр', 'Трицератопс', 'Апатозавр'], a: 3 },
+    { q: 'Название какого динозавра означает «трёхрогое лицо»?', o: ['Стегозавр', 'Трицератопс', 'Паразауролоф', 'Велоцираптор'], a: 1 },
+    { q: 'Кто был размером с крупную собаку?', o: ['Велоцираптор', 'Т-рекс', 'Апатозавр', 'Трицератопс'], a: 0 },
+    { q: 'Для чего, возможно, служил гребень паразауролофа?', o: ['Для плавания', 'Для громких звуков', 'Для охоты', 'Для хранения воды'], a: 1 }
+  ];
+  var quizId = 0;
+  function startQuiz() {
+    var i = 0, score = 0, id = ++quizId;
+    function react(ok) {
+      if (!cur || cmpOn) return;
+      play(ok ? 'jump' : 'death'); if (ok) roar();
+      setTimeout(function () { if (cur && !cmpOn) play('idle'); }, 1800);
+    }
+    function step() {
+      if (id !== quizId) return;
+      if (i >= QUIZ.length) {
+        openPanel('<h2>Результат: ' + score + ' из ' + QUIZ.length + '</h2><p>' + (score === QUIZ.length ? 'Отлично, ты настоящий палеонтолог!' : 'Попробуй ещё раз.') + '</p><button id="again">Ещё раз</button>');
+        $('again').onclick = startQuiz; return;
+      }
+      var q = QUIZ[i], html = '<h2>Вопрос ' + (i + 1) + ' из ' + QUIZ.length + '</h2><p>' + q.q + '</p>';
+      q.o.forEach(function (t, k) { html += '<button class="opt" data-k="' + k + '">' + t + '</button>'; });
+      openPanel(html + '<p id="qf"></p>');
+      var bs = $('card').querySelectorAll('.opt');
+      for (var j = 0; j < bs.length; j++) bs[j].onclick = function () {
+        var k = parseInt(this.getAttribute('data-k'), 10), ok = k === q.a, all = $('card').querySelectorAll('.opt');
+        for (var m = 0; m < all.length; m++) { all[m].disabled = true; if (m === q.a) all[m].style.background = '#3d6b2f'; }
+        if (!ok) this.style.background = '#7a2f2f';
+        $('qf').textContent = ok ? 'Верно!' : 'Правильный ответ: ' + q.o[q.a];
+        if (ok) score++;
+        react(ok); i++; setTimeout(step, 1900);
+      };
+    }
+    step();
+  }
+  $('quiz').onclick = startQuiz;
+
+  // ---------- Пауза, скорость, скрыть интерфейс ----------
+  $('pause').onclick = function () { paused = !paused; this.className = paused ? 'on' : ''; this.textContent = paused ? 'Продолжить' : 'Пауза'; };
+  var SPEEDS = [0.5, 1, 2], si = 1;
+  $('speed').onclick = function () { si = (si + 1) % 3; speed = SPEEDS[si]; this.textContent = 'Скорость ' + (speed === 0.5 ? '0,5' : speed) + '×'; };
+  $('hideAll').onclick = function () { $('ui').classList.add('clean'); };
+  $('showAll').onclick = function () { $('ui').classList.remove('clean'); };
+
+  var clock = new THREE.Clock();
+  renderer.setAnimationLoop(function (t, frame) {
+    var dt = Math.min(clock.getDelta(), 0.1);
+    if (mode === 'cam' && haveDev) camera.quaternion.copy(devQ);
+    var sdt = paused ? 0 : dt * speed;
+    if (!cmpOn && !paused && cur && holder.visible && (cur.key === 'walk' || cur.key === 'run')) {
+      stepT += sdt;
+      if (stepT > (cur.key === 'run' ? 0.34 : 0.62)) { stepT = 0; stepSound(); }
+    }
+    if (cmpOn) { DINOS.forEach(function (d) { var g = cache[d.file]; if (g && g.userData.c) g.userData.c.mixer.update(sdt); }); }
+    else if (cur) cur.mixer.update(sdt);
+    if (roam && !cmpOn && holder.visible && cur && SPEED[cur.key]) {
+      holder.translateZ(FWD * SPEED[cur.key] * sdt * userScale);
+      if (holder.position.distanceTo(home) > 1.2 * userScale) { holder.rotateY(Math.PI); home.copy(holder.position); }
+    }
+    if (frame && hitSource) {
+      var hits = frame.getHitTestResults(hitSource);
+      if (hits.length) { reticle.visible = true; reticle.matrix.fromArray(hits[0].getPose(renderer.xr.getReferenceSpace()).transform.matrix); }
+      else reticle.visible = false;
+      if (mode === 'ar' && !placed && reticle.visible) placeOnReticle();
+    }
+    renderer.render(scene, camera);
+  });
+
+  function openUI(m) { mode = m; audio(); $('snap').className = m === 'cam' ? '' : 'hide'; $('replace').className = m === 'ar' ? '' : 'hide'; $('start').className = 'hide'; $('ui').className = ''; setDino(DINOS[0]); }
+  function backToStart() { $('ui').className = 'hide'; $('start').className = ''; }
+
+  // Режим AR (только Android с ARCore и свежим Chrome)
+  // Просмотр без камеры (компьютер, презентация, нет доступа к камере)
+  $('btnView').onclick = function () {
+    holder.position.set(0, -0.4, -1.7); holder.rotation.y = 0; home.copy(holder.position); holder.visible = true;
+    openUI('view'); $('hint').textContent = 'Колесо мыши или два пальца: размер. Перетаскивание: поворот. Тап по динозавру: информация';
+  };
+
+  // Apple AR (Quick Look) для iPhone через model-viewer
+  var isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  if (isIOS) $('btnIOS').className = 'big alt';
+  var mvLoaded = false;
+  $('btnIOS').onclick = function () {
+    if (!mvLoaded) { var sc = document.createElement('script'); sc.type = 'module'; sc.src = 'lib/model-viewer.min.js'; document.head.appendChild(sc); mvLoaded = true; }
+    var box = $('iosBox'); box.className = '';
+    box.innerHTML = '<model-viewer id="mv" src="' + DINOS[0].file + '" ar ar-modes="quick-look" camera-controls autoplay shadow-intensity="1"><button slot="ar-button" class="big">Поставить в комнате</button></model-viewer><div class="row" id="iosRow"></div><button class="big alt" id="iosClose">Назад</button>';
+    DINOS.forEach(function (d) { mk($('iosRow'), d.name, 'data-f', d.file, function () { $('mv').setAttribute('src', d.file); }); });
+    $('iosClose').onclick = function () { box.className = 'hide'; box.innerHTML = ''; };
+  };
+
+  $('btnAR').onclick = function () {
+    navigator.xr.requestSession('immersive-ar', { requiredFeatures: ['hit-test'], optionalFeatures: ['dom-overlay'], domOverlay: { root: $('ui') } })
+      .then(function (s) {
+        session = s;
+        renderer.xr.setReferenceSpaceType('local');
+        return renderer.xr.setSession(s);
+      }).then(function () {
+        return session.requestReferenceSpace('viewer');
+      }).then(function (vs) {
+        return session.requestHitTestSource({ space: vs });
+      }).then(function (src) {
+        hitSource = src;
+        $('ui').addEventListener('beforexrselect', function (e) { e.preventDefault(); });
+        session.addEventListener('select', function () {
+          if (reticle.visible) placeOnReticle();
+        });
+        session.addEventListener('end', function () { placed = false; hitSource = null; reticle.visible = false; holder.visible = false; session = null; backToStart(); });
+        openUI('ar');
+      }).catch(function (e) { $('startText').textContent = 'AR не запустился: ' + e.message; });
+  };
+
+  // Режим камеры (любой телефон)
+  $('btnCam').onclick = function () {
+    var md = navigator.mediaDevices;
+    if (!md || !md.getUserMedia) { $('startText').textContent = 'Камера недоступна. Откройте ссылку по https в Chrome.'; return; }
+    md.getUserMedia({ video: { facingMode: 'environment' }, audio: false }).then(function (s) {
+      stream = s; var v = $('cam'); v.srcObject = s; v.style.display = 'block'; v.play();
+      holder.position.set(0, FLOOR, -2); home.copy(holder.position); holder.visible = true;
+      openUI('cam'); startSensors();
+      $('hint').textContent = 'Тапните по полу, чтобы поставить динозавра. Он останется на месте, пока вы поворачиваете телефон';
+    }).catch(function () { $('startText').textContent = 'Нет доступа к камере. Разрешите её в настройках браузера.'; });
+  };
+
+  $('exit').onclick = function () {
+    if (session) { session.end(); return; }
+    if (stream) stream.getTracks().forEach(function (t) { t.stop(); });
+    exitCompare(); stopSensors(); $('cam').style.display = 'none'; holder.visible = false; backToStart();
+  };
+
+  // Жесты в режиме камеры: один палец вращает, два пальца меняют размер
+  var tp = {}, pinch = 0, tapS = null, cv = renderer.domElement;
+  cv.addEventListener('touchstart', function (e) {
+    pinch = 0;
+    tapS = e.touches.length === 1 ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null;
+  }, false);
+  cv.addEventListener('touchmove', function (e) {
+    if (mode !== 'cam' && mode !== 'view') return;
+    var t = e.touches;
+    if (t.length === 1) {
+      if (tapS && Math.abs(t[0].clientX - tapS.x) + Math.abs(t[0].clientY - tapS.y) > 12) tapS = null;
+      if (!tapS) {
+        if (tp.x !== undefined) holder.rotation.y += (t[0].clientX - tp.x) * 0.012;
+        tp.x = t[0].clientX;
+      }
+    } else if (t.length === 2) {
+      tapS = null;
+      var d = Math.sqrt(Math.pow(t[0].clientX - t[1].clientX, 2) + Math.pow(t[0].clientY - t[1].clientY, 2));
+      if (pinch) rescale(d / pinch); pinch = d; tp.x = undefined;
+    }
+    e.preventDefault();
+  }, false);
+  cv.addEventListener('touchend', function () {
+    if (tapS && (mode === 'cam' || mode === 'view')) {
+      camera.updateMatrixWorld();
+      ray.setFromCamera(new THREE.Vector2(tapS.x / innerWidth * 2 - 1, -(tapS.y / innerHeight) * 2 + 1), camera);
+      if (ray.intersectObject(holder, true).length) showCard(); else if (mode === 'cam') placeAt(tapS.x, tapS.y);
+    }
+    tapS = null; tp.x = undefined; pinch = 0;
+  }, false);
+
+  cv.addEventListener('wheel', function (e) { if (mode === 'view' || mode === 'cam') { rescale(e.deltaY < 0 ? 1.1 : 0.9); e.preventDefault(); } }, false);
+  var md = false, lx = 0;
+  cv.addEventListener('mousedown', function (e) { md = true; lx = e.clientX; });
+  window.addEventListener('mouseup', function () { md = false; });
+  window.addEventListener('mousemove', function (e) { if (md && (mode === 'view' || mode === 'cam')) { holder.rotation.y += (e.clientX - lx) * 0.012; lx = e.clientX; } });
+  cv.addEventListener('click', function (e) {
+    if (mode !== 'view') return;
+    camera.updateMatrixWorld();
+    ray.setFromCamera(new THREE.Vector2(e.clientX / innerWidth * 2 - 1, -(e.clientY / innerHeight) * 2 + 1), camera);
+    if (ray.intersectObject(holder, true).length) showCard();
+  });
+
+  window.addEventListener('resize', function () {
+    camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight);
+  });
+
+  function arBtn(label) { $('btnAR').textContent = label; $('btnAR').className = 'big'; }
+  if (!navigator.xr || !navigator.xr.isSessionSupported) {
+    $('startText').textContent = 'AR с привязкой к полу в этом браузере недоступен. Откройте ссылку в Chrome на Android по https. Работает режим камеры.';
+  } else {
+    navigator.xr.isSessionSupported('immersive-ar').then(function (ok) {
+      if (ok) { arBtn('AR: поставить на пол'); $('startText').textContent = 'Ваш телефон поддерживает настоящий AR. Нажмите «AR», динозавр встанет на пол и останется там.'; }
+      else { arBtn('Попробовать AR'); $('startText').textContent = 'Телефон сообщает, что AR недоступен (нет ARCore или старый Chrome). Можно попробовать AR или открыть режим камеры.'; }
+    }, function () { arBtn('Попробовать AR'); });
+  }
+})();
+</script>
+</body>
+</html>
